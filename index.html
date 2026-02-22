@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stadt Land Fluss</title>
+<meta name="theme-color" content="#0e0e0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SLF">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e0e;
+    --paper: #f5f0e8;
+    --ink: #1a1a1a;
+    --red: #d63030;
+    --accent: #e8c547;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--paper);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Subtle noise texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    opacity: 0.4;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(1.2rem, 3vw, 1.8rem);
+    letter-spacing: 0.4em;
+    color: var(--paper);
+    opacity: 0.35;
+    margin-bottom: 2rem;
+    text-transform: uppercase;
+  }
+
+  .letter-display {
+    position: relative;
+    width: 320px;
+    height: 320px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Spinning ring */
+  .ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(245, 240, 232, 0.08);
+  }
+  .ring-outer {
+    border-width: 2px;
+    border-color: rgba(245, 240, 232, 0.05);
+    animation: rotate 20s linear infinite;
+  }
+  .ring-outer::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .running .ring-outer::before { opacity: 1; }
+  .running .ring-outer { animation-duration: 1.5s; border-color: rgba(214, 48, 48, 0.3); }
+
+  @keyframes rotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* The big letter */
+  .letter {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 14rem;
+    line-height: 1;
+    color: var(--paper);
+    transition: color 0.1s;
+    position: relative;
+    z-index: 2;
+  }
+
+  .letter.flash {
+    animation: flash 0.08s linear;
+  }
+
+  @keyframes flash {
+    0%   { opacity: 1; }
+    50%  { opacity: 0.3; }
+    100% { opacity: 1; }
+  }
+
+  /* Result state */
+  .stopped .letter {
+    color: var(--accent);
+    text-shadow: 0 0 60px rgba(232, 197, 71, 0.3);
+  }
+
+  /* Hint */
+  .hint {
+    margin-top: 2.5rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--paper);
+    opacity: 0.25;
+    transition: opacity 0.4s;
+  }
+
+  .hint.active {
+    opacity: 0.6;
+    color: var(--red);
+  }
+
+  .hint .key {
+    display: inline-block;
+    border: 1px solid currentColor;
+    padding: 1px 6px 2px;
+    border-radius: 3px;
+    font-size: 0.65rem;
+    margin-right: 4px;
+  }
+
+  /* Status line */
+  .status {
+    margin-top: 1rem;
+    font-size: 0.65rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    height: 1em;
+    color: var(--accent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .stopped .status { opacity: 0.7; }
+
+  /* Timer arc */
+  .timer-svg {
+    position: absolute;
+    inset: -12px;
+    width: calc(100% + 24px);
+    height: calc(100% + 24px);
+    transform: rotate(-90deg);
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .running .timer-svg { opacity: 1; }
+  .timer-track {
+    fill: none;
+    stroke: rgba(245,240,232,0.07);
+    stroke-width: 3;
+  }
+  .timer-progress {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 3;
+    stroke-linecap: round;
+    transition: stroke 0.3s;
+  }
+
+  /* Countdown number */
+  .countdown {
+    position: absolute;
+    bottom: 12px;
+    right: 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--red);
+    opacity: 0;
+    transition: opacity 0.3s;
+    z-index: 4;
+    letter-spacing: 0.05em;
+  }
+  .running .countdown { opacity: 0.7; }
+
+  /* Tap area for mobile */
+  .tap-zone {
+    position: fixed;
+    inset: 0;
+    cursor: pointer;
+    z-index: 0;
+  }
+</style>
+</head>
+<body>
+
+<div class="tap-zone" id="tapZone"></div>
+
+<div class="container" id="container">
+  <div class="title">Stadt · Land · Fluss</div>
+
+  <div class="letter-display" id="display">
+    <div class="ring ring-outer"></div>
+    <div class="ring"></div>
+    <svg class="timer-svg" id="timerSvg" viewBox="0 0 344 344">
+      <circle class="timer-track" cx="172" cy="172" r="168"/>
+      <circle class="timer-progress" id="timerArc" cx="172" cy="172" r="168"/>
+    </svg>
+    <div class="letter" id="letter">?</div>
+    <div class="countdown" id="countdown">10</div>
+  </div>
+
+  <div class="status" id="status">Buchstabe gefunden!</div>
+  <div class="hint" id="hint"><span class="key">␣</span> Leertaste zum Starten</div>
+</div>
+
+<script>
+  const LETTERS = 'ABCDEFGHIJKLMNOPRSTUVWZ'.split('');
+  const MAX_TIME = 10000; // ms
+  const CIRCUMFERENCE = 2 * Math.PI * 168;
+
+  let running = false;
+  let interval = null;
+  let timerTimeout = null;
+  let timerRaf = null;
+  let startTime = null;
+  let currentLetter = '?';
+
+  const letterEl = document.getElementById('letter');
+  const display = document.getElementById('display');
+  const container = document.getElementById('container');
+  const hint = document.getElementById('hint');
+  const timerArc = document.getElementById('timerArc');
+  const countdownEl = document.getElementById('countdown');
+
+  timerArc.style.strokeDasharray = CIRCUMFERENCE;
+  timerArc.style.strokeDashoffset = 0;
+
+  function randomLetter() {
+    return LETTERS[Math.floor(Math.random() * LETTERS.length)];
+  }
+
+  function updateArc() {
+    if (!running) return;
+    const elapsed = Date.now() - startTime;
+    const progress = Math.min(elapsed / MAX_TIME, 1);
+    timerArc.style.strokeDashoffset = CIRCUMFERENCE * progress;
+
+    // Color shift: green → yellow → red
+    const remaining = 1 - progress;
+    if (remaining > 0.5) {
+      timerArc.style.stroke = '#e8c547';
+    } else if (remaining > 0.25) {
+      timerArc.style.stroke = '#e87c30';
+    } else {
+      timerArc.style.stroke = '#d63030';
+    }
+
+    // Countdown seconds
+    const secsLeft = Math.ceil((MAX_TIME - elapsed) / 1000);
+    countdownEl.textContent = Math.max(0, secsLeft) + 's';
+
+    timerRaf = requestAnimationFrame(updateArc);
+  }
+
+  function resetArc() {
+    cancelAnimationFrame(timerRaf);
+    timerArc.style.strokeDashoffset = 0;
+    timerArc.style.stroke = '#e8c547';
+    countdownEl.textContent = '10s';
+  }
+
+  function start() {
+    running = true;
+    startTime = Date.now();
+    display.classList.add('running');
+    display.classList.remove('stopped');
+    container.classList.remove('stopped');
+    hint.innerHTML = '<span class="key">␣</span> Leertaste zum Stoppen';
+    hint.classList.add('active');
+
+    resetArc();
+    updateArc();
+
+    // Auto-stop after 10s
+    timerTimeout = setTimeout(() => stop(), MAX_TIME);
+
+    interval = setInterval(() => {
+      const next = randomLetter();
+      if (next !== currentLetter) {
+        currentLetter = next;
+        letterEl.textContent = currentLetter;
+        letterEl.classList.remove('flash');
+        void letterEl.offsetWidth;
+        letterEl.classList.add('flash');
+      }
+    }, 80);
+  }
+
+  function beep() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.15);
+    gain.gain.setValueAtTime(0.5, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.4);
+  }
+
+  function stop() {
+    running = false;
+    clearInterval(interval);
+    clearTimeout(timerTimeout);
+    cancelAnimationFrame(timerRaf);
+    display.classList.remove('running');
+    display.classList.add('stopped');
+    container.classList.add('stopped');
+    hint.innerHTML = '<span class="key">␣</span> Leertaste zum Weiterspielen';
+    hint.classList.remove('active');
+    timerArc.style.strokeDashoffset = 0;
+    beep();
+  }
+
+  function toggle() {
+    if (!running) start();
+    else stop();
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js');
+    });
+  }
+
+  document.addEventListener('click', toggle);
+</script>
+</body>
+</html>
